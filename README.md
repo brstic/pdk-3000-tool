@@ -88,8 +88,9 @@ Pick the vehicle in the **Vehicle** list at the top of the window.
 | **918 Spyder** | 🟡 **Basic** | Same as the 991 / 981 / 718 |
 | 911 (992), Panamera 971, Macan | ❌ Not yet | These use UDS and a different TCU generation |
 
-For the basic models, the Porsche database shows that the diagnostic services, CAN IDs (0x70F / 0x779) and teach-in
-routine numbers are the same as on the 970. Functions that depend on the TCU firmware (live data addresses, EEPROM
+For the basic models, the Porsche database shows that the diagnostic services and teach-in routine numbers are the
+same as on the 970. The CAN IDs are different: **0x71E / 0x788** (970: 0x70F / 0x779). PdkTool sets them when you pick the
+vehicle. **Versions up to 1.1 used the 970's IDs on these models, which reach another control unit: use 1.2 or newer.** Functions that depend on the TCU firmware (live data addresses, EEPROM
 layout, flasher) stay Panamera 970 only until someone provides a firmware dump of that TCU. Full support for another
 model needs only that dump; open an issue if you have one.
 
@@ -101,12 +102,12 @@ model needs only that dump; open an issue if you have one.
 | TCU software | G070 and G088 (others will probably work; live rod data picks the RAM layout automatically) |
 | Interface | Tactrix OpenPort 2.0 with its J2534 driver installed |
 | PC | Windows (7 or newer). The exe is 32-bit on purpose, because the Tactrix `op20pt32.dll` is a 32-bit DLL. |
-| CAN IDs | Request 0x70F, response 0x779 (from the Porsche diagnostic database) |
+| CAN IDs | Panamera 970: 0x70F / 0x779. 991, 981, 718, 918: 0x71E / 0x788 (from the Porsche diagnostic database) |
 
 ## Quick start
 
 1. **Install the Tactrix OpenPort 2.0 drivers** (they register the J2534 DLL; PdkTool finds it through the registry).
-2. **Download** `PdkTool_v1.0.zip` from the [latest release](https://github.com/brstic/pdk-3000-tool/releases/latest)
+2. **Download** the `PdkTool-…-windows.zip` from the [latest release](https://github.com/brstic/pdk-3000-tool/releases/latest)
    and unzip it anywhere. There is nothing to install.
 3. **Run `PdkTool.exe`** and press **Self-Test (no car)**. It must end with `ALL PASSED`.
 4. **Connect** the cable to the OBD port and switch the ignition ON. Connect a battery charger for anything longer
@@ -210,8 +211,9 @@ All files are written next to `PdkTool.exe`:
 
 ## SecurityAccess (unlock)
 
-Reading faults, live data, the teach-in routines and most actions need **no** unlock. A few actions (reading
-memory, the flasher) use SecurityAccess (`0x27`). PdkTool ships **no** unlock key: the `seed → key` computation
+Reading faults with their freeze frames, clearing them, the teach-in routines, the valve test and the analysis of EEPROM
+files need **no** unlock. Everything that reads the TCU's memory (live data, learned data, donor read, block 0x13, full
+backup) uses SecurityAccess (`0x27`). PdkTool ships **no** unlock key: the `seed → key` computation
 lives in a local file (`src/pdk_key_local.h`) that is not published and that you generate from your own licensed
 installation. Build with it present and the full tool is enabled; without it everything except those few actions works.
 

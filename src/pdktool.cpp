@@ -133,6 +133,9 @@ static int g_platform = 0;
 static const char *PLAT_NAME[3] = {"Panamera 970 (2010-2016) - full support",
                                    "911 (991) / Boxster, Cayman (981, 718) - basic",
                                    "918 Spyder - basic"};
+// Diagnostic CAN IDs of the PDK control unit. On the 911 991 / 981 / 718 / 918 it is 0x71E/0x788; there 0x70F/0x779
+// belongs to another control unit (all-wheel drive on the 991), so the 970's pair must never be used for them.
+static void platIds(int plat, unsigned &tx, unsigned &rx) { tx = plat==0 ? 0x70F : 0x71E; rx = plat==0 ? 0x779 : 0x788; }
 static HWND g_hPlat = nullptr;
 static HWND g_hLog = nullptr, g_hTx = nullptr, g_hRx = nullptr,
            g_hBackup = nullptr, g_hRestore = nullptr, g_hMain = nullptr,
@@ -737,6 +740,8 @@ static void actSelfTest() {
       g_platform=2; a=findDtc(0x1872); ok=ok&&a&&a->hint[0];
       g_platform=0; a=findDtc(0x1731); ok=ok&&a&&a->hint[0];
       g_platform=sv; chk("DTC catalogues 970 / 911-981-718 / 918",ok); }
+    { unsigned t0,r0,t1,r1,t2,r2; platIds(0,t0,r0); platIds(1,t1,r1); platIds(2,t2,r2);
+      chk("CAN IDs per vehicle",t0==0x70F&&r0==0x779&&t1==0x71E&&r1==0x788&&t2==0x71E&&r2==0x788); }
     extern bool writeSelfTest(); chk("Mitten Bin data intact + RequestUpload format",writeSelfTest());
     logLine(fails?"[SELF-TEST] *** FAILED ***":"[SELF-TEST] ALL PASSED - exe runs and logic is correct on this PC.");
 }
@@ -843,6 +848,7 @@ static void decodeSnapshot(int k, const uint8_t *p, const char *tag){
         int sz=envSize(id);
         if(pos+sz>14){ char t[96]; sprintf(t,"        (measurement %u cut off at the 14-byte limit)",id); rep(t); break; }
         uint32_t rawu=0; for(int q=0;q<sz;q++) rawu=(rawu<<8)|p[pos+q];   // big-endian in the 17 answer
+        if(id==3008) rawu&=0xFC;                                          // bits 0 and 1 are flags, not temperature
         int raw=(int)rawu;
         const EnvSig *sg=nullptr; for(const EnvSig&e:ENV_SIGS) if(e.id==id) sg=&e;
         char l[160];
@@ -1356,7 +1362,7 @@ static LRESULT CALLBACK WndProc(HWND h,UINT m,WPARAM w,LPARAM l){
         SendMessageA(g_hLog,WM_SETFONT,(WPARAM)f,1);
         logLine("PdkTool - Porsche 970 PDK 3000.  Always make a BACKUP before any write/teach-in.");
         logLine("1=Diagnose  2=Read from donor  3=Write to broken  4=Teach-in  5=Live data.");
-        logLine("CAN 0x70F/0x779, seed/key = ASAM_seedkey_PDK (verified).");
+        logLine("CAN 0x70F/0x779 (Panamera 970), 0x71E/0x788 (991, 981, 718, 918) - set by the Vehicle list.");
         SetWindowTextA(g_hStatus,"Tactrix: checking...");
         SetTimer(h,TIMER_DEVCHECK,3000,nullptr);
         kickDetect();            // async, never blocks window creation
@@ -1399,6 +1405,8 @@ static LRESULT CALLBACK WndProc(HWND h,UINT m,WPARAM w,LPARAM l){
                          id==ID_DIAGNOSE || id==ID_READDONOR || id==ID_TEACHALL || id==ID_LIVEROD || id==ID_CLEARDTC || id==ID_VALVETEST || id==ID_FULLBACKUP;
         if(id==IDC_PLATFORM){ if(HIWORD(w)==CBN_SELCHANGE){ int sel=(int)SendMessageA(g_hPlat,CB_GETCURSEL,0,0);
                 g_platform = sel<0?0:sel; logLine(std::string("[VEHICLE] ")+PLAT_NAME[g_platform]);
+                { unsigned tx,rx; platIds(g_platform,tx,rx); char t[16]; sprintf(t,"%X",tx); SetWindowTextA(g_hTx,t); sprintf(t,"%X",rx); SetWindowTextA(g_hRx,t);
+                  char m[64]; sprintf(m,"[VEHICLE] CAN 0x%X/0x%X",tx,rx); logLine(m); }
                 if(g_platform) logLine("[VEHICLE] Available: DIAGNOSE, TEACH-IN, Teach buttons, Clear DTCs, Identify. "
                                        "The other functions need the firmware of this TCU and stay Panamera 970 only."); }
             return 0; }
